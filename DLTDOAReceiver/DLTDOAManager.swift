@@ -105,11 +105,15 @@ final class DLTDOAManager: NSObject, ObservableObject {
         lastDiagnosticReport = diagnosticReport(reason: reason)
     }
 
-    @Published var networkIdentifierText: String = "42"
+    @Published var networkIdentifierText: String = "707406378"
 
     @Published var observationsByAddress: [Int: AnchorObservation] = [:]
     @Published var solvedPosition: SolvedPosition?
+    @Published var smoothedPosition: SolvedPosition?
+    @Published var positionTrail: [SIMD2<Double>] = []
+    @Published var updateRateHz: Double = 0.0
     @Published var totalMeasurementsReceived: Int = 0
+    private var recentCallbackTimes: [Date] = []
 
     // Lifetime totals: Clear Measurements does not reset callback-path evidence.
     @Published var rawDelegateEntryCount = 0
@@ -327,9 +331,17 @@ final class DLTDOAManager: NSObject, ObservableObject {
         }
     }
 
+    func clearTrail() {
+        positionTrail.removeAll()
+    }
+
     func clearMeasurements() {
         observationsByAddress.removeAll()
         solvedPosition = nil
+        smoothedPosition = nil
+        positionTrail.removeAll()
+        recentCallbackTimes.removeAll()
+        updateRateHz = 0.0
         totalMeasurementsReceived = 0
         callbackCount = 0
         emptyCallbackCount = 0
@@ -458,8 +470,50 @@ extension DLTDOAManager: NISessionDelegate {
                 self.observationsByAddress[obs.address] = obs
             }
             let allObs = Array(self.observationsByAddress.values)
-            self.solvedPosition = DLTDOASolver.solve2D(observations: allObs)
-            self.solverState = self.solvedPosition == nil
+            let prevEstimate = self.smoothedPosition.map { SIMD2<Double>($0.x, $0.y) }
+            let rawSolved = DLTDOASolver.solve2D(observations: allObs, initialGuess: prevEstimate)
+            self.solvedPosition = rawSolved
+
+            if let raw = rawSolved {
+                let alpha = 0.35
+                let nextPos: SolvedPosition
+                if let prev = self.smoothedPosition,
+                   now.timeIntervalSince(prev.timestamp) <= 2.5,
+                   hypot(raw.x - prev.x, raw.y - prev.y) <= 4.0 {
+                    nextPos = SolvedPosition(
+                        x: prev.x + alpha * (raw.x - prev.x),
+                        y: prev.y + alpha * (raw.y - prev.y),
+                        residualMeters: prev.residualMeters + alpha * (raw.residualMeters - prev.residualMeters),
+                        anchorCount: raw.anchorCount,
+                        referenceAnchorAddress: raw.referenceAnchorAddress,
+                        timestamp: raw.timestamp
+                    )
+                } else {
+                    nextPos = raw
+                }
+                self.smoothedPosition = nextPos
+                let pt = SIMD2<Double>(nextPos.x, nextPos.y)
+                if let lastPt = self.positionTrail.last {
+                    if hypot(pt.x - lastPt.x, pt.y - lastPt.y) >= 0.04 {
+                        self.positionTrail.append(pt)
+                        if self.positionTrail.count > 60 {
+                            self.positionTrail.removeFirst(self.positionTrail.count - 60)
+                        }
+                    }
+                } else {
+                    self.positionTrail.append(pt)
+                }
+            }
+
+            self.recentCallbackTimes.append(now)
+            self.recentCallbackTimes.removeAll { now.timeIntervalSince($0) > 3.0 }
+            if self.recentCallbackTimes.count >= 2,
+               let first = self.recentCallbackTimes.first,
+               now.timeIntervalSince(first) > 0.05 {
+                self.updateRateHz = Double(self.recentCallbackTimes.count - 1) / now.timeIntervalSince(first)
+            }
+
+            self.solverState = rawSolved == nil
                 ? "No solution (\(allObs.count) anchors); raw measurements retained"
                 : "Position solved"
             self.statusMessage = "Receiving DL-TDoA (\(allObs.count) anchors, \(self.totalMeasurementsReceived) msgs)"

@@ -14,6 +14,7 @@
 		A10000010000000000000007 /* TWRAccessoryManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000010000000000000007 /* TWRAccessoryManager.swift */; };
 		A10000010000000000000008 /* TWRAccessoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000010000000000000008 /* TWRAccessoryView.swift */; };
 		A10000010000000000000009 /* NearbyLogAnalyzer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000010000000000000009 /* NearbyLogAnalyzer.swift */; };
+		A1000001000000000000000A /* FloorplanMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000001000000000000000A /* FloorplanMapView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -26,6 +27,7 @@
 		A20000010000000000000007 /* TWRAccessoryManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TWRAccessoryManager.swift; sourceTree = "<group>"; };
 		A20000010000000000000008 /* TWRAccessoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TWRAccessoryView.swift; sourceTree = "<group>"; };
 		A20000010000000000000009 /* NearbyLogAnalyzer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NearbyLogAnalyzer.swift; sourceTree = "<group>"; };
+		A2000001000000000000000A /* FloorplanMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloorplanMapView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -54,6 +56,7 @@
 				A20000010000000000000002 /* DLTDOAManager.swift */,
 				A20000010000000000000003 /* DLTDOASolver.swift */,
 				A20000010000000000000004 /* ContentView.swift */,
+				A2000001000000000000000A /* FloorplanMapView.swift */,
 				A20000010000000000000009 /* NearbyLogAnalyzer.swift */,
 				A20000010000000000000005 /* Info.plist */,
 				A20000010000000000000008 /* TWRAccessoryView.swift */,
@@ -142,6 +145,7 @@
 				A10000010000000000000002 /* DLTDOAManager.swift in Sources */,
 				A10000010000000000000003 /* DLTDOASolver.swift in Sources */,
 				A10000010000000000000004 /* ContentView.swift in Sources */,
+				A1000001000000000000000A /* FloorplanMapView.swift in Sources */,
 				A10000010000000000000009 /* NearbyLogAnalyzer.swift in Sources */,
 				A10000010000000000000008 /* TWRAccessoryView.swift in Sources */,
 				A10000010000000000000007 /* TWRAccessoryManager.swift in Sources */,

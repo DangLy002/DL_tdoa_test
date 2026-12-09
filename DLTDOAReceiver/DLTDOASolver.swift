@@ -36,7 +36,8 @@ enum DLTDOASolver {
     static func solve2D(
         observations: [AnchorObservation],
         knownReceiverZ: Double = 0.0,
-        maxIterations: Int = 25
+        maxIterations: Int = 25,
+        initialGuess: SIMD2<Double>? = nil
     ) -> SolvedPosition? {
         // Filter recent observations (e.g. within 2 seconds) with valid finite coordinates
         let now = Date()
@@ -79,92 +80,101 @@ enum DLTDOASolver {
         let others = active.filter { $0.address != ref.address }
         guard others.count >= 2 else { return nil }
 
-        // Initial guess: centroid of anchor XY coordinates
-        var est = SIMD2<Double>(0, 0)
+        // Initial guess: centroid of anchor XY coordinates (or warm-start from previous estimate)
+        var centroid = SIMD2<Double>(0, 0)
         for obs in active {
             if let p = points3D[obs.address] {
-                est += SIMD2<Double>(p.x, p.y)
+                centroid += SIMD2<Double>(p.x, p.y)
             }
         }
-        est /= Double(active.count)
+        centroid /= Double(active.count)
 
         let refElapsed = ref.elapsedTime
 
-        for _ in 0..<maxIterations {
-            let dRef = hypot(
+        func runGaussNewton(start: SIMD2<Double>) -> (est: SIMD2<Double>, rms: Double) {
+            var est = start
+            for _ in 0..<maxIterations {
+                let dRef = hypot(
+                    hypot(est.x - refPos.x, est.y - refPos.y),
+                    knownReceiverZ - refPos.z
+                )
+                guard dRef > 1e-6 else { break }
+
+                var h00 = 0.0, h01 = 0.0, h11 = 0.0
+                var g0 = 0.0, g1 = 0.0
+
+                for obs in others {
+                    guard let pos = points3D[obs.address] else { continue }
+                    let dI = hypot(
+                        hypot(est.x - pos.x, est.y - pos.y),
+                        knownReceiverZ - pos.z
+                    )
+                    guard dI > 1e-6 else { continue }
+
+                    let measuredDiff = (obs.elapsedTime - refElapsed) * speedOfLight
+                    let predictedDiff = dI - dRef
+                    let residual = predictedDiff - measuredDiff
+
+                    let jx = (est.x - pos.x) / dI - (est.x - refPos.x) / dRef
+                    let jy = (est.y - pos.y) / dI - (est.y - refPos.y) / dRef
+
+                    h00 += jx * jx
+                    h01 += jx * jy
+                    h11 += jy * jy
+
+                    g0 += jx * residual
+                    g1 += jy * residual
+                }
+
+                let lambda = 1e-4
+                let a00 = h00 + lambda
+                let a11 = h11 + lambda
+                let det = a00 * a11 - h01 * h01
+                guard abs(det) > 1e-12 else { break }
+
+                let dx = (-a11 * g0 + h01 * g1) / det
+                let dy = (h01 * g0 - a00 * g1) / det
+
+                est.x += dx
+                est.y += dy
+
+                if hypot(dx, dy) < 1e-4 {
+                    break
+                }
+            }
+
+            let dRefFinal = hypot(
                 hypot(est.x - refPos.x, est.y - refPos.y),
                 knownReceiverZ - refPos.z
             )
-            guard dRef > 1e-6 else { break }
-
-            // Normal equations J^T J delta = -J^T r (2x2 system)
-            var h00 = 0.0, h01 = 0.0, h11 = 0.0
-            var g0 = 0.0, g1 = 0.0
-
+            var sqErr = 0.0
             for obs in others {
                 guard let pos = points3D[obs.address] else { continue }
                 let dI = hypot(
                     hypot(est.x - pos.x, est.y - pos.y),
                     knownReceiverZ - pos.z
                 )
-                guard dI > 1e-6 else { continue }
-
-                // Measured range difference (d_i - d_ref)
                 let measuredDiff = (obs.elapsedTime - refElapsed) * speedOfLight
-                let predictedDiff = dI - dRef
-                let residual = predictedDiff - measuredDiff
-
-                let jx = (est.x - pos.x) / dI - (est.x - refPos.x) / dRef
-                let jy = (est.y - pos.y) / dI - (est.y - refPos.y) / dRef
-
-                h00 += jx * jx
-                h01 += jx * jy
-                h11 += jy * jy
-
-                g0 += jx * residual
-                g1 += jy * residual
+                let err = (dI - dRefFinal) - measuredDiff
+                sqErr += err * err
             }
-
-            // Damped Levenberg-Marquardt regularization
-            let lambda = 1e-4
-            let a00 = h00 + lambda
-            let a11 = h11 + lambda
-            let det = a00 * a11 - h01 * h01
-            guard abs(det) > 1e-12 else { break }
-
-            let dx = (-a11 * g0 + h01 * g1) / det
-            let dy = (h01 * g0 - a00 * g1) / det
-
-            est.x += dx
-            est.y += dy
-
-            if hypot(dx, dy) < 1e-4 {
-                break
-            }
+            let rms = sqrt(sqErr / Double(others.count))
+            return (est, rms)
         }
 
-        // Compute RMS residual
-        let dRefFinal = hypot(
-            hypot(est.x - refPos.x, est.y - refPos.y),
-            knownReceiverZ - refPos.z
-        )
-        var sqErr = 0.0
-        for obs in others {
-            guard let pos = points3D[obs.address] else { continue }
-            let dI = hypot(
-                hypot(est.x - pos.x, est.y - pos.y),
-                knownReceiverZ - pos.z
-            )
-            let measuredDiff = (obs.elapsedTime - refElapsed) * speedOfLight
-            let err = (dI - dRefFinal) - measuredDiff
-            sqErr += err * err
+        var best = runGaussNewton(start: centroid)
+        if let guess = initialGuess, guess.x.isFinite, guess.y.isFinite {
+            let warm = runGaussNewton(start: guess)
+            // Prefer warm-start when residual is comparable (avoids 3-anchor branch flipping)
+            if warm.rms <= best.rms + 0.08 {
+                best = warm
+            }
         }
-        let rms = sqrt(sqErr / Double(others.count))
 
         return SolvedPosition(
-            x: est.x,
-            y: est.y,
-            residualMeters: rms,
+            x: best.est.x,
+            y: best.est.y,
+            residualMeters: best.rms,
             anchorCount: active.count,
             referenceAnchorAddress: ref.address,
             timestamp: now
