@@ -7,3 +7,8 @@ build/
 *.dSYM.zip
 *.dSYM
 .DS_Store
+
+# Python & PlatformIO
+__pycache__/
+*.pyc
+.pio/

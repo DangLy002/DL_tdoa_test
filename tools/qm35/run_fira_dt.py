@@ -285,6 +285,16 @@ def main():
         'default: "00:a1" if dt-anchor else "00:b1".',
     )
     parser.add_argument(
+        "--vendor",
+        type=str,
+        help='set VENDOR_ID as 2 hex bytes, e.g. "07:07" or "0708". (default: 07:08)',
+    )
+    parser.add_argument(
+        "--static-sts",
+        type=str,
+        help='set STATIC_STS_IV as 6 hex bytes, e.g. "01:01:01:01:01:01". (default: 01:02:03:04:05:06)',
+    )
+    parser.add_argument(
         "--en-rssi",
         action="store_true",
         default=False,
@@ -406,6 +416,12 @@ def main():
         " 0 BPRF / 1 HPRF / 2 HPRF High Rate, (default: %(default)s)",
     )
     parser.add_argument(
+        "--reset",
+        action="store_true",
+        default=False,
+        help="Send UCI CORE_DEVICE_RESET before session_init to clear stale sessions from interrupted runs.",
+    )
+    parser.add_argument(
         "--qtraces-logfile",
         type=str,
         metavar="LOG_PATH",
@@ -505,6 +521,16 @@ def main():
         )
 
         args.mac = list(str2bytes(args.mac, "little"))
+        if isinstance(args.vendor, str):
+            raw_vendor = bytes.fromhex(args.vendor.replace(":", "").replace(" ", ""))
+            if len(raw_vendor) != 2:
+                raise ValueError("--vendor must be exactly 2 bytes (e.g. 07:07)")
+            args.vendor = list(raw_vendor)
+        if isinstance(args.static_sts, str):
+            raw_iv = bytes.fromhex(args.static_sts.replace(":", "").replace(" ", ""))
+            if len(raw_iv) != 6:
+                raise ValueError("--static-sts must be exactly 6 bytes (e.g. 01:01:01:01:01:01)")
+            args.static_sts = list(raw_iv)
         for p in (
             "session",
             "cap_range",
@@ -544,6 +570,13 @@ def main():
                 notif_handlers=notif_handlers,
                 qtraces_logfile=opts.qtraces_logfile,
             )
+            if args.reset:
+                print("Resetting QM35 device to clear any stale sessions...")
+                try:
+                    client.reset()
+                except Exception as exc:
+                    print(f"Warning: client.reset() returned {exc}; continuing...")
+                time.sleep(0.45)
             print(f"Initializing session {args.session}...")
             rts, session_handle = client.session_init(args.session, SessionType.Ranging)
             if rts != Status.Ok:
