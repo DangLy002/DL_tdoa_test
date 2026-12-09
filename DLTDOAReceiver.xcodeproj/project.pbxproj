@@ -192,6 +192,7 @@
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = A2HLF96976;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = DLTDOAReceiver/Info.plist;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -216,6 +217,7 @@
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = A2HLF96976;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = DLTDOAReceiver/Info.plist;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -257,7 +259,6 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
-
 	};
 	rootObject = A50000010000000000000001 /* Project object */;
 }
